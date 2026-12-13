@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#050708" />
+    <title>Novex OS</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main id="terminal" aria-label="Novex OS terminal">
+      <a id="apk-download" href="novex-os.apk" download="Novex-OS.apk">
+        Download APK
+      </a>
+      <section id="installer" class="screen" hidden>
+        <div id="install-output" class="output"></div>
+        <div id="install-prompt" class="install-prompt" hidden>
+          <span>Press Enter to begin installation</span><span class="cursor"></span>
+        </div>
+      </section>
+
+      <section id="boot" class="screen" hidden>
+        <div id="boot-output" class="output"></div>
+      </section>
+
+      <section id="desktop" class="screen" hidden>
+        <div id="session-output" class="output" aria-live="polite"></div>
+        <div class="input-row">
+          <span id="prompt" class="prompt">novex@android:~$</span>
+          <input
+            id="command-input"
+            aria-label="Terminal command"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+        </div>
+      </section>
+    </main>
+    <script src="script.js"></script>
+  </body>
+</html>
