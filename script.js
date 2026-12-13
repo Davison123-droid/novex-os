@@ -1,9 +1,6 @@
 const terminal = document.querySelector("#terminal");
-const installer = document.querySelector("#installer");
 const boot = document.querySelector("#boot");
 const desktop = document.querySelector("#desktop");
-const installOutput = document.querySelector("#install-output");
-const installPrompt = document.querySelector("#install-prompt");
 const bootOutput = document.querySelector("#boot-output");
 const sessionOutput = document.querySelector("#session-output");
 const commandInput = document.querySelector("#command-input");
@@ -13,7 +10,6 @@ const state = {
   cwd: "~",
   history: [],
   historyIndex: 0,
-  installed: false,
   packages: [],
   secureMode: false,
 };
@@ -56,41 +52,7 @@ async function streamLines(container, lines, delay = 26) {
   }
 }
 
-async function runInstaller() {
-  state.installed = false;
-  boot.hidden = true;
-  desktop.hidden = true;
-  installer.hidden = false;
-  installOutput.textContent = "";
-
-  await streamLines(
-    installOutput,
-    [
-      ["Novex System Installer v1.0", "accent"],
-      ["", ""],
-      ["Checking Android runtime...", "muted"],
-      ["[ OK ] Kernel bridge available", "accent"],
-      ["[ OK ] Filesystem mounted", "accent"],
-      ["[ OK ] Network interfaces detected", "accent"],
-      ["[ OK ] Bluetooth adapter linked", "accent"],
-      ["", ""],
-      ["Preparing Novex packages...", "muted"],
-      ["Downloading core-utils ............ 100%", ""],
-      ["Downloading python-runtime ........ 100%", ""],
-      ["Downloading network-tools .......... 100%", ""],
-      ["Downloading system-manager .......... 100%", ""],
-      ["", ""],
-      ["Installation complete.", "accent"],
-      ["Press Enter to continue.", ""],
-    ],
-    42,
-  );
-  installPrompt.hidden = false;
-  installPrompt.querySelector(".cursor").style.display = "inline-block";
-}
-
 async function runBoot() {
-  installer.hidden = true;
   desktop.hidden = true;
   boot.hidden = false;
   bootOutput.textContent = "";
@@ -294,9 +256,13 @@ async function handleCommand(raw) {
       await runBoot();
       break;
     case "/back":
-      appendText(sessionOutput, "Returning to Android...", "accent");
-      await sleep(350);
-      appendText(sessionOutput, "Novex remains active in this app.", "muted");
+      if (window.NovexAndroid?.exitApp) {
+        appendText(sessionOutput, "Returning to Android...", "accent");
+        await sleep(120);
+        window.NovexAndroid.exitApp();
+      } else {
+        appendText(sessionOutput, "Use /back in the Novex Android app to exit.", "muted");
+      }
       break;
     default:
       appendText(sessionOutput, `${cmd}: command not found`, "error");
@@ -530,13 +496,9 @@ commandInput.addEventListener("keydown", async (event) => {
   }
 });
 
-document.addEventListener("keydown", (event) => {
+document.addEventListener("keydown", () => {
   if (!desktop.hidden && document.activeElement !== commandInput) {
     commandInput.focus();
-  }
-  if (!installer.hidden && event.key === "Enter") {
-    localStorage.setItem("novex-installed", "true");
-    runBoot();
   }
 });
 
@@ -546,8 +508,4 @@ terminal.addEventListener("click", () => {
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
-if (localStorage.getItem("novex-installed") === "true") {
-  runBoot();
-} else {
-  runInstaller();
-}
+runBoot();

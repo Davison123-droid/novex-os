@@ -3,6 +3,8 @@
 Novex OS is a terminal-style Android app prototype packaged as a WebView APK.
 The APK requires Android 12 or later (minimum SDK 31) and targets Android 15
 (SDK 35).
+Each launch boots directly to the terminal. Type `/back` to close the app and
+return to Android; the device Back button does not exit Novex.
 
 ## Download
 
