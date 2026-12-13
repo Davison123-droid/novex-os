@@ -140,11 +140,13 @@ function helpText() {
     ["launch <package>     Launch an Android application", ""],
     ["install <owner/repo> Download a GitHub package", ""],
     ["search <query>       Search GitHub repositories", ""],
+    ["search scripts <query> Search GitHub script repositories", ""],
     ["update               Refresh installed packages", ""],
     ["run <name>           Run a package script", ""],
     ["py [code]            Python runtime", ""],
     ["sec <command>        Security toolkit", ""],
-    ["ls, cd, pwd, cat, grep, clear, echo, whoami, help", ""],
+    ["ls, cd, pwd, cat, grep, find, which, history, clear", ""],
+    ["uname, id, date, uptime, df, free, ps, echo, whoami", ""],
     ["reboot               Restart Novex", ""],
     [" /back               Return to Android", ""],
   ];
@@ -164,7 +166,7 @@ async function handleCommand(raw) {
 
   const parts = command.match(/(?:[^\s"]+|"[^"]*")+/g) || [];
   const argv = parts.map((part) => part.replace(/^"|"$/g, ""));
-  const cmd = argv[0]?.toLower();
+  const cmd = argv[0]?.toLowerCase();
   const args = argv.slice(1);
 
   switch (cmd) {
@@ -209,6 +211,38 @@ async function handleCommand(raw) {
       if (args.length < 2) appendText(sessionOutput, "usage: grep <pattern> <file>", "error");
       else appendText(sessionOutput, "No matching lines in the virtual filesystem.");
       break;
+    case "find":
+      handleFind(args);
+      break;
+    case "which":
+      handleWhich(args);
+      break;
+    case "history":
+      state.history.forEach((entry, index) => appendText(sessionOutput, `${index + 1}  ${entry}`));
+      break;
+    case "uname":
+      appendText(sessionOutput, args.includes("-a")
+        ? "Linux novex 5.10.0-android arm64 Android"
+        : "Linux");
+      break;
+    case "id":
+      appendText(sessionOutput, "uid=1000(novex) gid=1000(novex) groups=1000(novex)");
+      break;
+    case "date":
+      appendText(sessionOutput, new Date().toString());
+      break;
+    case "uptime":
+      appendText(sessionOutput, "up 2 days, 4 hours, 18 minutes, 1 user");
+      break;
+    case "df":
+      printTable(sessionOutput, ["Filesystem      Size  Used  Avail  Use%", "/data           128G   61G    67G   48%"]);
+      break;
+    case "free":
+      printTable(sessionOutput, ["              total        used        free", "Mem:       8192 MB     4112 MB     4080 MB"]);
+      break;
+    case "ps":
+      handleSystem(["processes"]);
+      break;
     case "net":
       handleNet(args);
       break;
@@ -229,7 +263,7 @@ async function handleCommand(raw) {
       handleInstall(args);
       break;
     case "search":
-      handleSearch(args);
+      await handleSearch(args);
       break;
     case "update":
       appendText(sessionOutput, "Checking package indexes...");
@@ -361,6 +395,35 @@ function handleApps() {
   ]);
 }
 
+function handleFind(args) {
+  const nameIndex = args.indexOf("-name");
+  if (nameIndex < 0 || !args[nameIndex + 1]) {
+    appendText(sessionOutput, "usage: find <directory> -name <pattern>", "error");
+    return;
+  }
+  const pattern = args[nameIndex + 1].replaceAll("*", "").toLowerCase();
+  const files = ["readme.txt", "novex.conf", "packages/", "projects/"];
+  const matches = files.filter((file) => file.toLowerCase().includes(pattern));
+  if (matches.length) matches.forEach((file) => appendText(sessionOutput, file));
+  else appendText(sessionOutput, "No matching files.");
+}
+
+function handleWhich(args) {
+  const commands = new Set([
+    "cat", "cd", "clear", "date", "df", "echo", "find", "free", "grep",
+    "history", "id", "ls", "ps", "pwd", "uname", "uptime", "whoami", "which",
+  ]);
+  if (!args.length) {
+    appendText(sessionOutput, "usage: which <command>", "error");
+    return;
+  }
+  args.forEach((name) => appendText(
+    sessionOutput,
+    commands.has(name) ? `/system/bin/${name}` : `${name} not found`,
+    commands.has(name) ? "" : "error",
+  ));
+}
+
 function handleInstall(args) {
   if (!args[0] || !args[0].includes("/")) {
     appendText(sessionOutput, "usage: install owner/repo", "error");
@@ -372,17 +435,60 @@ function handleInstall(args) {
   appendText(sessionOutput, `Installed ${name} to /Novex/packages/${name.split("/")[1]}`, "accent");
 }
 
-function handleSearch(args) {
+function appendRepositoryResult(repo) {
+  const row = document.createElement("div");
+  row.className = "line";
+  const link = document.createElement("a");
+  link.href = repo.html_url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = repo.full_name;
+  link.style.color = "#67f7bd";
+  row.appendChild(link);
+  sessionOutput.appendChild(row);
+  appendText(sessionOutput, `  ${repo.description || "No description"} | ${repo.language || "Unknown"} | ★ ${repo.stargazers_count}`);
+  sessionOutput.parentElement.scrollTop = sessionOutput.parentElement.scrollHeight;
+}
+
+async function handleSearch(args) {
   if (!args.length) {
-    appendText(sessionOutput, "usage: search <query>", "error");
+    appendText(sessionOutput, "usage: search <query> | search scripts <query>", "error");
     return;
   }
-  appendText(sessionOutput, `GitHub repository results for "${args.join(" ")}"`);
-  printTable(sessionOutput, [
-    "owner/tools      Utilities and developer tools",
-    "novex/community  Community packages for Novex",
-    "sample/package   Example Novex extension",
-  ]);
+  const scriptSearch = args[0].toLowerCase() === "scripts";
+  const terms = (scriptSearch ? args.slice(1) : args).join(" ").trim();
+  if (!terms) {
+    appendText(sessionOutput, "usage: search scripts <query>", "error");
+    return;
+  }
+
+  const query = scriptSearch
+    ? `${terms} script in:name,description,readme`
+    : `${terms} in:name,description,readme`;
+  appendText(sessionOutput, `Searching GitHub ${scriptSearch ? "script repositories" : "repositories"} for "${terms}"...`, "muted");
+
+  try {
+    const response = await fetch(
+      `https://api.github.com/search/repositories?q=${encodeURIComponent(query)}&sort=stars&order=desc&per_page=6`,
+      { headers: { Accept: "application/vnd.github+json" } },
+    );
+    if (!response.ok) {
+      const reason = response.status === 403
+        ? "GitHub search rate limit reached. Try again later."
+        : `GitHub search failed (HTTP ${response.status}).`;
+      appendText(sessionOutput, reason, "error");
+      return;
+    }
+
+    const result = await response.json();
+    if (!result.items?.length) {
+      appendText(sessionOutput, "No repositories found.", "muted");
+      return;
+    }
+    result.items.forEach(appendRepositoryResult);
+  } catch (error) {
+    appendText(sessionOutput, `GitHub search unavailable: ${error.message}`, "error");
+  }
 }
 
 function handleSecurity(args) {
